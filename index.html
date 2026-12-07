@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b1f4b">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="LOOPX">
+<title>LOOPX Rider</title>
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<script src="config.js"></script>
+<script src="https://cdn.onesignal.com/sdks/web/v16/OneSignalSDK.page.js" defer></script>
+<style>
+  html,body{margin:0;height:100%;background:#0b1f4b;font:15px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,"Noto Sans Devanagari",sans-serif}
+  #app{position:fixed;inset:0;width:100%;height:100%;border:0;background:#f4f6fa}
+  #bar{position:fixed;left:10px;right:10px;bottom:calc(84px + env(safe-area-inset-bottom));z-index:9;display:none;background:#0b1f4b;color:#fff;border-radius:14px;padding:12px 14px;box-shadow:0 10px 30px rgba(0,0,0,.35)}
+  #bar b{display:block;font-size:15px;margin-bottom:3px}#bar small{opacity:.85}
+  #bar .r{display:flex;gap:8px;margin-top:10px}#bar button{flex:1;border:0;border-radius:10px;padding:10px;font:inherit;font-weight:700;cursor:pointer}
+  #on{background:#22c55e;color:#04210f}#later{background:rgba(255,255,255,.15);color:#fff}
+</style>
+</head>
+<body>
+<iframe id="app" allow="geolocation; clipboard-write; clipboard-read" title="LOOPX Rider"></iframe>
+<div id="bar"><b id="bt"></b><small id="bs"></small><div class="r"><button id="on"></button><button id="later">Later / पछि</button></div></div>
+<script>
+(function () {
+  var C = window.LOOPX || {}, q = new URLSearchParams(location.search), t = '';
+  try { t = localStorage.getItem('loopxT') || ''; } catch (e) {}
+  var src = C.RIDER_APP + (C.RIDER_APP.indexOf('?') < 0 ? '?rider=1' : '') + (t ? '&t=' + encodeURIComponent(t) : '') + (q.get('inbox') ? '&inbox=1' : '');
+  document.getElementById('app').src = src;
+
+  var ios = /iphone|ipad|ipod/i.test(navigator.userAgent), standalone = window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+  var bar = document.getElementById('bar'), RID = '';
+  function show(title, sub, btn, fn) { document.getElementById('bt').textContent = title; document.getElementById('bs').textContent = sub; var b = document.getElementById('on'); b.textContent = btn; b.style.display = btn ? '' : 'none'; b.onclick = fn; bar.style.display = 'block'; }
+  document.getElementById('later').onclick = function () { bar.style.display = 'none'; try { localStorage.setItem('loopxLater', String(Date.now())); } catch (e) {} };
+  function later() { try { return Date.now() - Number(localStorage.getItem('loopxLater') || 0) < 24 * 3600e3; } catch (e) { return false; } }
+
+  window.OneSignalDeferred = window.OneSignalDeferred || [];
+  OneSignalDeferred.push(async function (OS) {
+    await OS.init({ appId: C.ONESIGNAL_APP_ID, safari_web_id: 'web.onesignal.auto.4463433a-b41c-4a34-809b-879a9d93883b', notifyButton: { enable: false } });
+    window.__OS = OS;
+    if (RID) try { await OS.login(RID); } catch (e) {}
+    ask();
+  });
+  function ask() {
+    var OS = window.__OS; if (!OS || later()) return;
+    if (ios && !standalone) return show('📲 Add LOOPX to your Home Screen', 'Tap Share ⬆️ then "Add to Home Screen", and open LOOPX from there to get notifications. / Share ⬆️ थिच्नुहोस् → "Add to Home Screen"।', '', null);
+    if (!OS.Notifications.isPushSupported()) return;
+    if (OS.Notifications.permission) return;
+    show('🔔 Turn on LOOPX notifications', 'Get messages from LOOPX even when the app is closed. / एप बन्द हुँदा पनि सन्देश पाउनुहोस्।', 'Turn on / चालु गर्नुहोस्', async function () {
+      bar.style.display = 'none'; try { await OS.Notifications.requestPermission(); if (RID) await OS.login(RID); } catch (e) {}
+    });
+  }
+  // the rider app (inside the frame) tells us who is signed in
+  window.addEventListener('message', function (e) {
+    if (!/(^|\.)googleusercontent\.com$|(^|\.)google\.com$/.test(new URL(e.origin).hostname)) return;
+    var m = e.data || {}; if (!m.loopx) return;
+    if (m.loopx === 'login' && m.id) { RID = m.id; try { if (m.t) localStorage.setItem('loopxT', m.t); } catch (x) {} if (window.__OS) window.__OS.login(m.id).catch(function () {}); setTimeout(ask, 1500); }
+    if (m.loopx === 'logout') { RID = ''; try { localStorage.removeItem('loopxT'); } catch (x) {} if (window.__OS) window.__OS.logout().catch(function () {}); }
+  });
+})();
+</script>
+</body>
+</html>
